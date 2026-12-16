@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,6 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.sin
@@ -79,6 +82,10 @@ private fun SpeedometerScreen(onStart: () -> Unit, onStop: () -> Unit) {
     var unit by remember { mutableStateOf(prefs.getString("unit", "km/h") ?: "km/h") }
     var maxLimit by remember { mutableFloatStateOf(prefs.getFloat("speed_limit", 100f)) }
     var showSettings by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<ReleaseUpdate?>(null) }
+    LaunchedEffect(Unit) {
+        availableUpdate = withContext(Dispatchers.IO) { UpdateChecker.check(context) }
+    }
     LaunchedEffect(Unit) {
         while (true) {
             speed = prefs.getFloat("speed", 0f); maxSpeed = prefs.getFloat("max_speed", 0f)
@@ -132,6 +139,32 @@ private fun SpeedometerScreen(onStart: () -> Unit, onStop: () -> Unit) {
             }
             Spacer(Modifier.height(8.dp))
             Text("GPS works offline · Keep location enabled", color = Muted, fontSize = 10.sp)
+        }
+        if (availableUpdate != null) {
+            val update = availableUpdate!!
+            AlertDialog(
+                onDismissRequest = { availableUpdate = null },
+                title = { Text("Update available") },
+                text = {
+                    Column {
+                        Text("GPS Speedometer ${update.version} is available. Would you like to download and install it?")
+                        if (update.notes.isNotBlank()) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(update.notes.take(500), style = MaterialTheme.typography.bodySmall, color = Muted)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
+                        context.startActivity(intent)
+                        availableUpdate = null
+                    }) { Text("UPDATE") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { availableUpdate = null }) { Text("LATER") }
+                }
+            )
         }
         if (showSettings) {
             AlertDialog(onDismissRequest = { showSettings = false }, title = { Text("Settings") },
